@@ -24,6 +24,24 @@ const { run } = await withRun({ name: "demo-agent", tags: ["example"] }, async (
     },
   );
 
+  // A second model call using the Google Gemini response shape
+  // (usageMetadata) to show automatic cross-SDK usage extraction.
+  await measureLLM(
+    "rerank",
+    "gemini-2.5-flash",
+    async () => {
+      await new Promise((r) => setTimeout(r, 40));
+      return {
+        candidates: [{ content: { parts: [{ text: "doc1 > doc2" }] } }],
+        usageMetadata: {
+          promptTokenCount: 600,
+          candidatesTokenCount: 30,
+          cachedContentTokenCount: 400,
+        },
+      };
+    },
+  );
+
   await measure("write", async () => {
     await new Promise((r) => setTimeout(r, 10));
     return "ok";

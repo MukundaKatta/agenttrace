@@ -44,11 +44,11 @@ export const PRICING = {
   "o1-mini": { input: 3, output: 12 },
   "o3": { input: 2, output: 8 },
   "o3-mini": { input: 1.1, output: 4.4 },
-  // Google.
-  "gemini-2.5-pro": { input: 1.25, output: 10 },
-  "gemini-2.5-flash": { input: 0.3, output: 2.5 },
-  "gemini-2.5-flash-lite": { input: 0.1, output: 0.4 },
-  "gemini-2.0-flash": { input: 0.1, output: 0.4 },
+  // Google (cacheRead = price for cached context tokens).
+  "gemini-2.5-pro": { input: 1.25, output: 10, cacheRead: 0.31 },
+  "gemini-2.5-flash": { input: 0.3, output: 2.5, cacheRead: 0.075 },
+  "gemini-2.5-flash-lite": { input: 0.1, output: 0.4, cacheRead: 0.025 },
+  "gemini-2.0-flash": { input: 0.1, output: 0.4, cacheRead: 0.025 },
   // xAI.
   "grok-4": { input: 3, output: 15 },
   // Free providers — record-only, cost stays 0.
@@ -331,17 +331,54 @@ export async function measureLLM(name, model, fn, options = {}) {
 /**
  * Best-effort usage extraction across the major SDK shapes. Returns
  * null if no recognizable shape is found.
+ *
+ * Recognizes:
+ *  - Anthropic: `{ usage: { input_tokens, output_tokens,
+ *    cache_creation_input_tokens, cache_read_input_tokens } }`
+ *  - OpenAI: `{ usage: { prompt_tokens, completion_tokens } }`
+ *  - Google Gemini (`@google/genai`): `{ usageMetadata: {
+ *    promptTokenCount, candidatesTokenCount, cachedContentTokenCount } }`
+ *  - Any of the above nested under a `response` property.
  */
 export function defaultExtractUsage(value) {
   if (!value || typeof value !== "object") return null;
-  // Anthropic: { usage: { input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens } }
-  const u = value.usage ?? value.response?.usage ?? null;
-  if (!u) return null;
+  // Anthropic / OpenAI use `usage`; Google Gemini uses `usageMetadata`.
+  const u =
+    value.usage ??
+    value.usageMetadata ??
+    value.response?.usage ??
+    value.response?.usageMetadata ??
+    null;
+  if (!u || typeof u !== "object") return null;
+  const input =
+    u.input_tokens ?? u.prompt_tokens ?? u.promptTokens ?? u.promptTokenCount;
+  const output =
+    u.output_tokens ??
+    u.completion_tokens ??
+    u.completionTokens ??
+    u.candidatesTokenCount;
+  const cacheWrite =
+    u.cache_creation_input_tokens ?? u.cacheCreationInputTokens;
+  const cacheRead =
+    u.cache_read_input_tokens ??
+    u.cacheReadInputTokens ??
+    u.cachedContentTokenCount;
+  // If none of the recognized fields were present, this isn't a usage
+  // object we understand — return null rather than a misleading all-zero
+  // record (which would silently under-report cost).
+  if (
+    input === undefined &&
+    output === undefined &&
+    cacheWrite === undefined &&
+    cacheRead === undefined
+  ) {
+    return null;
+  }
   return {
-    input: u.input_tokens ?? u.prompt_tokens ?? u.promptTokens ?? 0,
-    output: u.output_tokens ?? u.completion_tokens ?? u.completionTokens ?? 0,
-    cacheWrite: u.cache_creation_input_tokens ?? u.cacheCreationInputTokens ?? 0,
-    cacheRead: u.cache_read_input_tokens ?? u.cacheReadInputTokens ?? 0,
+    input: input ?? 0,
+    output: output ?? 0,
+    cacheWrite: cacheWrite ?? 0,
+    cacheRead: cacheRead ?? 0,
   };
 }
 

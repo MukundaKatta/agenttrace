@@ -5,7 +5,9 @@
 Production-polish branch (this PR): adds `SECURITY.md` (with cost-under-reporting / PRICING-mutation / numeric-overflow surfaces called out), `CODE_OF_CONDUCT.md`, `CODEOWNERS`, Dependabot config, issue + PR templates, release workflow with npm provenance OIDC + zero-deps gate, full CI (this repo had no GH Actions before — adds Node 20/22/24 matrix on Ubuntu plus macOS + Windows spot-checks, coverage gate, cost-under-reporting smoke, `npm pack` content check, zero-runtime-deps gate). Hygiene: untracks `node_modules/` and `coverage/` that leaked into the v0.1.0 tree. No source changes.
 
 ### Fixed
-- Rename the test file `test/agentbench.test.js` to `test/agenttrace.test.js`, the last leftover from the original `agentbench` -> `agenttrace` project rename. Test suite stays 26/26 green (the `node --test test/*.test.js` glob is unaffected).
+- `defaultExtractUsage` now recognizes the Google Gemini (`@google/genai`) response shape (`usageMetadata.promptTokenCount` / `candidatesTokenCount` / `cachedContentTokenCount`). Previously the docs and types advertised Google SDK support, but the extractor only inspected a `usage` key — a Gemini response returned `null` and its tokens were silently recorded as zero cost, exactly the under-reporting the project is built to prevent. The extractor also now reads usage nested under a `response` property's `usageMetadata`, and returns `null` (instead of a misleading all-zero record) when a `usage`/`usageMetadata` object is present but contains no recognized token fields.
+- Added `cacheRead` rates for the Gemini 2.5/2.0 models so cached-context tokens are priced at the (much lower) cached rate rather than falling back to the full input rate.
+- Rename the test file `test/agentbench.test.js` to `test/agenttrace.test.js`, the last leftover from the original `agentbench` -> `agenttrace` project rename. Test suite is now 29/29 green (the `node --test test/*.test.js` glob is unaffected).
 
 ## [0.1.0] — 2026-04-28
 

@@ -120,4 +120,12 @@ export function measureLLM<T>(
   options?: { tags?: string[]; extractUsage?: (value: T) => UsageRecord | null },
 ): Promise<T>;
 
+/**
+ * Best-effort token-usage extraction across the major SDK response shapes:
+ * Anthropic (`usage.input_tokens`/`output_tokens`/`cache_*_input_tokens`),
+ * OpenAI (`usage.prompt_tokens`/`completion_tokens`), and Google Gemini
+ * (`usageMetadata.promptTokenCount`/`candidatesTokenCount`/
+ * `cachedContentTokenCount`), including when nested under `response`.
+ * Returns `null` when no recognizable usage fields are present.
+ */
 export function defaultExtractUsage(value: unknown): UsageRecord | null;
