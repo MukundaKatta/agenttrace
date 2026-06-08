@@ -3,7 +3,7 @@
 [![CI](https://github.com/MukundaKatta/agenttrace/actions/workflows/ci.yml/badge.svg)](https://github.com/MukundaKatta/agenttrace/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
-[![Tests](https://img.shields.io/badge/tests-26%2F26-brightgreen.svg)](./test)
+[![Tests](https://img.shields.io/badge/tests-29%2F29-brightgreen.svg)](./test)
 [![runtime deps](https://img.shields.io/badge/runtime%20deps-0-brightgreen)](./package.json)
 
 > **Not yet published to npm.** Install directly from GitHub until v0.1.0 ships:
@@ -109,7 +109,7 @@ Time `fn`, record errors, attach to the active run.
 - Returns the value `fn` resolved to.
 
 ### `measureLLM(name, model, fn, options?)`
-Convenience wrapper for an LLM call. Calls `fn`, awaits, then runs `defaultExtractUsage` over the response and records it.
+Convenience wrapper for an LLM call. Calls `fn`, awaits, then runs `defaultExtractUsage` over the response and records it. `defaultExtractUsage` recognizes the Anthropic (`usage.input_tokens`/`output_tokens`), OpenAI (`usage.prompt_tokens`/`completion_tokens`), and Google Gemini (`usageMetadata.promptTokenCount`/`candidatesTokenCount`/`cachedContentTokenCount`) response shapes, including when nested under a `response` property.
 - `options.extractUsage?: (value) => UsageRecord | null` — override for non-standard SDKs.
 - `options.tags?: string[]`.
 
@@ -146,7 +146,7 @@ Anthropic (Claude Opus 4 / Sonnet 4 / Haiku 4 / Sonnet 3.7 / Haiku 3.5), OpenAI 
 
 ## Status
 
-26/26 tests passing. Zero dependencies. ESM-only, Node 20+.
+29/29 tests passing. Zero dependencies. ESM-only, Node 20+.
 
 ## Sibling libraries
 

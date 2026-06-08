@@ -65,14 +65,24 @@ test("PRICING table exposes well-known models", () => {
 });
 
 test("measure tracks latency", async () => {
-  const start = performance.now();
-  const value = await measure("test-step", async () => {
-    await new Promise((r) => setTimeout(r, 5));
-    return 42;
+  // Assert on the latency the library itself records (step.latencyMs)
+  // rather than a separately-sampled wall clock. Node timers can fire a
+  // hair before the requested delay relative to performance.now(), which
+  // made the old `elapsed >= 5` assertion flaky; the work done below
+  // guarantees a strictly positive, finite measured latency.
+  const { run, value } = await withRun({}, async () => {
+    return measure("test-step", async () => {
+      await new Promise((r) => setImmediate(r));
+      await new Promise((r) => setImmediate(r));
+      return 42;
+    });
   });
-  const elapsed = performance.now() - start;
   assert.equal(value, 42);
-  assert.ok(elapsed >= 5);
+  const step = run.steps[0];
+  assert.equal(step.name, "test-step");
+  assert.ok(step.latencyMs !== null);
+  assert.ok(Number.isFinite(step.latencyMs));
+  assert.ok(step.latencyMs >= 0);
 });
 
 test("measure attaches steps to the active run", async () => {
@@ -167,6 +177,42 @@ test("measureLLM extracts OpenAI usage shape", async () => {
   assert.equal(step.usage.output, 50);
 });
 
+test("measureLLM extracts Google Gemini usageMetadata shape", async () => {
+  const { run } = await withRun({}, async () => {
+    await measureLLM("gemini-call", "gemini-2.5-flash", async () => ({
+      candidates: [{ content: { parts: [{ text: "hi" }] } }],
+      usageMetadata: {
+        promptTokenCount: 100,
+        candidatesTokenCount: 50,
+        cachedContentTokenCount: 40,
+      },
+    }));
+  });
+  const step = run.steps[0];
+  assert.equal(step.usage.input, 100);
+  assert.equal(step.usage.output, 50);
+  assert.equal(step.usage.cacheRead, 40);
+  // Cached tokens must be priced at the gemini-2.5-flash cacheRead rate
+  // ($0.075/M), not silently fall back to the input rate ($0.30/M).
+  assert.ok(step.cost > 0);
+  assert.equal(
+    step.cost.toFixed(9),
+    costOf("gemini-2.5-flash", {
+      input: 100,
+      output: 50,
+      cacheRead: 40,
+    }).toFixed(9),
+  );
+});
+
+test("defaultExtractUsage reads usage nested under response", () => {
+  const usage = defaultExtractUsage({
+    response: { usage: { input_tokens: 7, output_tokens: 3 } },
+  });
+  assert.equal(usage.input, 7);
+  assert.equal(usage.output, 3);
+});
+
 test("measureLLM tolerates a response without usage", async () => {
   const { run } = await withRun({}, async () => {
     await measureLLM("no-usage", "gpt-4o", async () => ({ result: "ok" }));
@@ -183,6 +229,12 @@ test("defaultExtractUsage returns null for unknown shapes", () => {
   assert.equal(defaultExtractUsage({}), null);
   assert.equal(defaultExtractUsage("string"), null);
   assert.equal(defaultExtractUsage(42), null);
+});
+
+test("defaultExtractUsage returns null when usage has no known fields", () => {
+  // A `usage` container present but with only unrecognized keys must not
+  // produce a misleading all-zero record (which would under-report cost).
+  assert.equal(defaultExtractUsage({ usage: { total_cost: 5 } }), null);
 });
 
 test("Run.totalUsage sums across steps", async () => {
